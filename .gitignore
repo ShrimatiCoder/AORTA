@@ -1,0 +1,38 @@
+# Node.js
+node_modules/
+
+# Python virtual environments & bytecode
+venv/
+.venv
+.venv/
+.env
+.env.local
+.env.*.local
+__pycache__/
+*.pyc
+*.pyo
+
+# Vite cache
+.vite
+
+# OS files
+.DS_Store
+
+# Logs
+*.log
+
+# Build output
+dist/
+
+# IDE files
+.idea/
+.vscode/
+
+# Secrets
+*.key
+*.pem
+
+# Extra venvs, secrets, caches
+.venv*/
+.enves
+.pytest_cache/

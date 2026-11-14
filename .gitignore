@@ -1,38 +1,47 @@
-# Node.js
-node_modules/
-
-# Python virtual environments & bytecode
-venv/
-.venv
-.venv/
+# Secrets & environment (keep *.example files tracked)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.local
+*.pem
+*.key
+*.p12
+secrets/
+credentials*.json
+service-account*.json
+
+# Python
+.venv/
+venv/
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 
-# Vite cache
+# Node / frontend
+node_modules/
+dist/
+dist-ssr/
 .vite
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
 
-# OS files
-.DS_Store
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
 
 # Logs
 *.log
+npm-debug.log*
 
-# Build output
-dist/
-
-# IDE files
+# OS / IDE / tooling
+.DS_Store
 .idea/
 .vscode/
-
-# Secrets
-*.key
-*.pem
-
-# Extra venvs, secrets, caches
-.venv*/
-.enves
-.pytest_cache/
+.claude/

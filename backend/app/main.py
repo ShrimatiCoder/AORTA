@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI
 from .routers import resume
 from fastapi.responses import JSONResponse
@@ -5,10 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="AORTA Backend")
 
-# Allow Vite dev server origin
+# Allowed browser origins: local Vite dev server plus any comma-separated CORS_ORIGINS
+_extra_origins = [o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=["http://localhost:5173", *_extra_origins],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

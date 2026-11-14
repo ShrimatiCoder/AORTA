@@ -10,20 +10,20 @@ AORTA (Automatic Optimized Resume Tailoring and Addressing) is an AI career-assi
 
 - `frontend/` — React 19 + TypeScript + Vite + Tailwind v4 SPA (talks to Supabase directly *and* to the FastAPI backend).
 - `backend/` — FastAPI app. `app/main.py` is the real app (CORS only allows `http://localhost:5173`); `backend/main.py` just re-exports it.
-- `supabase/migrations/` — authoritative timestamped SQL migrations (profiles, saved_opportunities, resumes + Storage bucket + RLS). `docs/migrations/001_initial_schema.sql` is an older copy.
-- `postgrest/` (repo root) — a stub package shadowing the real `postgrest`; `backend/tests/conftest.py` deliberately removes the repo root from `sys.path` to import the real one. Don't rely on the stub.
-- Several virtualenvs exist in `backend/` (`.venv`, `.venv311`, `venv`; `.python-version` says 3.11.7). Use one, don't create more.
+- `supabase/migrations/` — authoritative timestamped SQL migrations (profiles, saved_opportunities, resumes + Storage bucket + RLS).
+- Python is managed with **uv**: one venv at `backend/.venv` (Python 3.11.7), deps in `backend/pyproject.toml` + `uv.lock`. Don't create other venvs or a requirements.txt.
 
 ## Commands
 
 Backend (from `backend/`):
 ```bash
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000      # health: curl localhost:8000/api/health
-pytest                                     # all tests
-pytest tests/test_resume_api.py::test_name # single test
+uv sync                                            # creates/updates the single env at backend/.venv
+uv run uvicorn main:app --reload --port 8000       # health: curl localhost:8000/api/health
+uv run pytest                                      # all tests
+uv run pytest tests/test_resume_api.py::test_name  # single test
+uv add <pkg> / uv add --dev <pkg>                  # manage deps (pyproject.toml + uv.lock)
 ```
-Tests set dummy `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` in `conftest.py`; no real Supabase needed. Real runs need `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_JWT_SECRET` (for HS256) in the environment.
+Tests set dummy `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` in `conftest.py`; no real Supabase needed. Copy `backend/.env.example` to `backend/.env` (git-ignored; loaded by `backend/main.py`, so use `main:app`). Real runs need `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_JWT_SECRET` (for HS256) in the environment.
 
 Frontend (from `frontend/`):
 ```bash

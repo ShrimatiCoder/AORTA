@@ -13,7 +13,7 @@ Last updated: 2026-11-14. Spec: [PROJECT_SPECIFICATION.md](PROJECT_SPECIFICATION
 | M2 | Frontend and dashboard foundation | Done |
 | M3 | Auth, profiles, saved opportunities | Done |
 | M4 | Resume upload, storage, extraction | In progress |
-| M5 | Complete professional profile | Pending |
+| M5 | Complete professional profile | Implemented (migration not yet applied) |
 | M6 | AI resume analysis and tailoring | Pending |
 | M7 | Opportunity discovery and ingestion | Pending |
 | M8 | Sources page / user-provided sources | Pending |
@@ -61,7 +61,7 @@ Pending: RLS verification, storage policy verification, API authz tests, upload 
 
 ## Pending
 
-- **M5 Profile:** education (verify), academics, technical/soft skills, projects, experience, certifications, achievements, preferred domains/locations, career goals.
+- **M5 Profile:** *Implemented 2026-11-14, unverified live.* Education, experience, projects, certifications, skills, preferred locations already existed. Added soft skills, achievements, preferred domains editor and career goals (UI, types, service mapping, migration `20261114000000_profile_extended_fields.sql`). Remaining: apply migration to Supabase and test save/reload in the browser.
 - **M6 Resume intelligence:** structured parsing, skill identification, missing-section detection, scoring, ATS analysis, suggestions, job-specific tailoring, multiple versions. *Extraction is not analysis.* Tailoring must never invent qualifications.
 - **M7 Discovery:** credible-source ingestion (official portals, company careers, institutions, research orgs), storage, dedup, eligibility/deadline/compensation/location/domain extraction, source attribution, verification status, suspicious/expired detection, refresh. "Official source", "checked listing" and "independently verified" are distinct levels. Unknown deadlines stay "unknown".
 - **M8 Sources page:** user URLs and uploaded PDFs/docs through the *same* pipeline as M7; attribution, dedup, refresh status, error reporting.
@@ -92,3 +92,4 @@ Sources page (M8), skill-gap roadmap (M11) and advanced tracking (M12) follow on
 |------|-------|
 | 2026-11-12 | Storage-policy validation blocks cleaned; redundant `ILIKE '%OR%'` checks removed; next: read-only query of existing policies. |
 | 2026-11-14 | Status doc created. Repo check: 16/16 backend tests pass (mocked); resumes migration committed but still unexecuted. |
+| 2026-11-14 | M5: added soft skills, achievements, career goals, domain editor; frontend build, lint and 4 tests pass; migration not applied. |

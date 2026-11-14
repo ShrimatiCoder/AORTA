@@ -31,6 +31,9 @@ const DEMO_DEFAULT_PROFILE: UserProfile = {
   location: 'Bengaluru, Karnataka',
   preferredLocations: ['Bengaluru', 'Hyderabad', 'Pune', 'Remote'],
   careerInterests: ['Software Engineering', 'Cloud & Distributed Systems', 'Data Science & AI'],
+  softSkills: ['Communication', 'Teamwork'],
+  achievements: [],
+  careerGoals: '',
   skills: [
     'Python',
     'Java',

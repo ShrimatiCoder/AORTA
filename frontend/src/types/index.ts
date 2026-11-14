@@ -89,6 +89,9 @@ export interface UserProfile {
   preferredLocations: string[];
   careerInterests: string[];
   skills: string[];
+  softSkills: string[];
+  achievements: string[];
+  careerGoals: string;
   education: EducationEntry[];
   experience: ExperienceEntry[];
   projects: ProjectEntry[];

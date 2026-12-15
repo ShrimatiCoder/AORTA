@@ -20,7 +20,9 @@ interface AuthScreenProps {
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [mode, setMode] = useState<'link' | 'password' | 'signup'>('link');
+  const isSignUp = mode === 'signup';
+  const useEmailLink = mode === 'link';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -42,12 +44,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
       return;
     }
 
-    if (!email || !password) {
-      setErrorMessage('Please fill in both email and password.');
+    if (!email.trim() || (!useEmailLink && !password)) {
+      setErrorMessage(useEmailLink ? 'Enter your email address.' : 'Please fill in both email and password.');
       return;
     }
 
-    if (password.length < 6) {
+    if (!useEmailLink && password.length < 6) {
       setErrorMessage('Password must be at least 6 characters long.');
       return;
     }
@@ -55,7 +57,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
     setLoading(true);
 
     try {
-      if (isSignUp) {
+      if (useEmailLink) {
+        const { error } = await supabase.auth.signInWithOtp({
+          email: email.trim(),
+          options: {
+            shouldCreateUser: false,
+            emailRedirectTo: new URL('/opportunities/', window.location.origin).href,
+          },
+        });
+        if (error && error.code !== 'otp_disabled' && error.code !== 'user_not_found') {
+          setErrorMessage(error.message);
+        } else {
+          setSuccessNotice('If this email belongs to an existing account, check your inbox for a sign-in link to Opportunities.');
+        }
+      } else if (isSignUp) {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -176,8 +191,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
         <div className="flex rounded-xl bg-slate-900/60 p-1 mb-6 border border-slate-700/60 text-xs font-medium">
           <button
             type="button"
+            disabled={loading}
             onClick={() => {
-              setIsSignUp(false);
+              setMode('link');
               setErrorMessage(null);
               setSuccessNotice(null);
             }}
@@ -189,8 +205,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
           </button>
           <button
             type="button"
+            disabled={loading}
             onClick={() => {
-              setIsSignUp(true);
+              setMode('signup');
               setErrorMessage(null);
               setSuccessNotice(null);
             }}
@@ -206,14 +223,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
         {errorMessage && (
           <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2">
             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-            <span>{errorMessage}</span>
+            <span role="alert">{errorMessage}</span>
           </div>
         )}
 
         {successNotice && (
           <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span>{successNotice}</span>
+            <span role="status">{successNotice}</span>
           </div>
         )}
 
@@ -239,10 +256,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
 
           {/* Email */}
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">Email Address</label>
+            <label htmlFor="auth-email" className="block text-xs font-medium text-slate-300 mb-1">Email Address</label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                id="auth-email"
+                autoComplete="email"
                 type="email"
                 required
                 value={email}
@@ -254,7 +273,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
           </div>
 
           {/* Password */}
-          <div>
+          {!useEmailLink && <div>
             <label className="block text-xs font-medium text-slate-300 mb-1">Password</label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -275,7 +294,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
               </button>
             </div>
             <p className="text-[10px] text-slate-500 mt-1">Minimum 6 characters</p>
-          </div>
+          </div>}
 
           {/* Submit Button */}
           <button
@@ -288,15 +307,23 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
             ) : (
               <ArrowRight className="w-4 h-4" />
             )}
-            {loading
-              ? isSignUp
-                ? 'Creating Account...'
-                : 'Signing In...'
-              : isSignUp
-              ? 'Complete Registration'
-              : 'Sign In to Workspace'}
+            {loading ? 'Please wait…' : useEmailLink ? 'Email me a sign-in link' : isSignUp ? 'Complete Registration' : 'Sign In to Workspace'}
           </button>
         </form>
+        {!isSignUp && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => {
+              setMode(useEmailLink ? 'password' : 'link');
+              setErrorMessage(null);
+              setSuccessNotice(null);
+            }}
+            className="mt-4 text-xs text-indigo-300 hover:underline"
+          >
+            {useEmailLink ? 'Use a password' : 'Use an email sign-in link'}
+          </button>
+        )}
       </div>
 
       {/* Security Footer Notice */}

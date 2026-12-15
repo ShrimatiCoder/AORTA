@@ -3,19 +3,19 @@ import {
   Search,
   Filter,
   X,
-  ShieldAlert,
   Compass,
   BookmarkCheck,
   CalendarX2,
   RotateCcw,
 } from 'lucide-react';
-import type { Opportunity, OpportunityType, OpportunityDomain } from '../../types';
-import { evaluateDeadline } from '../../utils/date';
+import type { Opportunity } from '../../types';
+import { emptyFilters, feeLabels, stipendLabels, filterCatalog, type Facet } from '../../utils/catalogFilters';
 import { OpportunityCard } from '../common/OpportunityCard';
 
 interface OpportunitiesViewProps {
   opportunities: Opportunity[];
   mode: 'all' | 'saved' | 'expired';
+  isLoading?: boolean;
   onToggleSave: (id: string) => void;
   onSelectOpportunity: (opp: Opportunity) => void;
 }
@@ -23,87 +23,29 @@ interface OpportunitiesViewProps {
 export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
   opportunities,
   mode,
+  isLoading = false,
   onToggleSave,
   onSelectOpportunity,
 }) => {
   // Filter States
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedType, setSelectedType] = useState<string>('all');
-  const [selectedDomain, setSelectedDomain] = useState<string>('all');
-  const [selectedStatus, setSelectedStatus] = useState<string>('all'); // 'all', 'active', 'expired', 'unavailable'
-  const [remoteOnly, setRemoteOnly] = useState(false);
-
-  // Available options
-  const opportunityTypes: OpportunityType[] = ['Full-time', 'Internship', 'Research', 'Fellowship'];
-  const opportunityDomains: OpportunityDomain[] = [
-    'Software Engineering',
-    'Data Science & AI',
-    'Cybersecurity',
-    'Cloud & DevOps',
-    'Product & Design',
-    'Hardware & VLSI',
-  ];
-
-  // Filtering Logic
-  const filteredOpportunities = useMemo(() => {
-    return opportunities.filter((opp) => {
-      const deadlineAnalysis = evaluateDeadline(opp.deadline);
-
-      // Mode-based pre-filtering
-      if (mode === 'saved' && !opp.saved) return false;
-      if (mode === 'expired' && deadlineAnalysis.status !== 'expired') return false;
-
-      // Status Filter
-      if (selectedStatus !== 'all') {
-        if (selectedStatus === 'active' && deadlineAnalysis.status !== 'active') return false;
-        if (selectedStatus === 'expired' && deadlineAnalysis.status !== 'expired') return false;
-        if (selectedStatus === 'unavailable' && deadlineAnalysis.status !== 'deadline-unavailable') return false;
-      }
-
-      // Search Query
-      if (searchTerm.trim() !== '') {
-        const query = searchTerm.toLowerCase();
-        const matchesTitle = opp.title.toLowerCase().includes(query);
-        const matchesOrg = opp.organization.toLowerCase().includes(query);
-        const matchesLocation = opp.location.toLowerCase().includes(query);
-        const matchesSkills = opp.requiredSkills.some((s) => s.toLowerCase().includes(query));
-        if (!matchesTitle && !matchesOrg && !matchesLocation && !matchesSkills) {
-          return false;
-        }
-      }
-
-      // Opportunity Type
-      if (selectedType !== 'all' && opp.opportunityType !== selectedType) {
-        return false;
-      }
-
-      // Domain
-      if (selectedDomain !== 'all' && opp.domain !== selectedDomain) {
-        return false;
-      }
-
-      // Remote
-      if (remoteOnly && !opp.isRemote) {
-        return false;
-      }
-
-      return true;
-    });
-  }, [opportunities, mode, searchTerm, selectedType, selectedDomain, selectedStatus, remoteOnly]);
-
-  const hasActiveFilters =
-    searchTerm.trim() !== '' ||
-    selectedType !== 'all' ||
-    selectedDomain !== 'all' ||
-    selectedStatus !== 'all' ||
-    remoteOnly;
-
+  const [filters, setFilters] = useState(emptyFilters);
+  const { results: filteredOpportunities, counts } = useMemo(
+    () => filterCatalog(opportunities, mode, searchTerm, filters),
+    [opportunities, mode, searchTerm, filters],
+  );
+  const hasActiveFilters = Boolean(searchTerm.trim() || Object.values(filters).some(Boolean));
   const handleClearFilters = () => {
     setSearchTerm('');
-    setSelectedType('all');
-    setSelectedDomain('all');
-    setSelectedStatus('all');
-    setRemoteOnly(false);
+    setFilters(emptyFilters);
+  };
+  const dropdowns: [Facet, string][] = [
+    ['type', 'All types'], ['host', 'Internship host'], ['source', 'All sources'], ['domain', 'All domains'],
+    ['stipend', 'Internship stipend'], ['fees', 'Applicant fees'],
+  ];
+  if (mode === 'all') dropdowns.push(['deadline', 'All deadlines']);
+  const deadlineLabels: Record<string, string> = {
+    active: 'Deadline today or later', expired: 'Deadline passed', 'deadline-unavailable': 'Deadline unknown',
   };
 
   const getViewHeader = () => {
@@ -117,14 +59,14 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
       case 'expired':
         return {
           title: 'Expired Opportunities',
-          description: 'Past listings whose verified deadlines have lapsed. Kept for qualification benchmarking.',
+          description: 'Listings with past application deadlines.',
           icon: CalendarX2,
         };
       case 'all':
       default:
         return {
           title: 'Explore Opportunities',
-          description: 'Verified tech, research, and engineering opportunities across India.',
+          description: 'Ranked by your recorded coverage of listed skills. Listings without skill requirements appear last; eligibility is not assessed.',
           icon: Compass,
         };
     }
@@ -148,11 +90,6 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
           <p className="text-xs text-slate-500">{headerInfo.description}</p>
         </div>
 
-        {/* Mock Data Disclaimer Pill */}
-        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs self-start sm:self-auto">
-          <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
-          <span>Demo data — not verified against official gazettes</span>
-        </div>
       </div>
 
       {/* Filter and Search Bar */}
@@ -183,11 +120,12 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
           <label className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 cursor-pointer hover:bg-slate-50 text-xs font-medium text-slate-700 select-none">
             <input
               type="checkbox"
-              checked={remoteOnly}
-              onChange={(e) => setRemoteOnly(e.target.checked)}
+              checked={Boolean(filters.remote)}
+              disabled={!filters.remote && !counts.remote.size}
+              onChange={e => setFilters({ ...filters, remote: e.target.checked ? 'remote' : '' })}
               className="rounded text-indigo-600 focus:ring-indigo-500"
             />
-            Remote Options Only
+            Remote only ({counts.remote.get('remote') ?? 0})
           </label>
         </div>
 
@@ -198,47 +136,26 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
             Filters:
           </div>
 
-          {/* Opportunity Type */}
-          <select
-            value={selectedType}
-            onChange={(e) => setSelectedType(e.target.value)}
-            className="text-xs py-1.5 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500"
-          >
-            <option value="all">All Types</option>
-            {opportunityTypes.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-
-          {/* Domain */}
-          <select
-            value={selectedDomain}
-            onChange={(e) => setSelectedDomain(e.target.value)}
-            className="text-xs py-1.5 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500"
-          >
-            <option value="all">All Domains</option>
-            {opportunityDomains.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-
-          {/* Status (Only relevant in 'all' mode) */}
-          {mode === 'all' && (
-            <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="text-xs py-1.5 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 focus:outline-none focus:border-indigo-500"
-            >
-              <option value="all">All Statuses</option>
-              <option value="active">Active Only</option>
-              <option value="expired">Expired Only</option>
-              <option value="unavailable">Deadline Unavailable</option>
-            </select>
-          )}
+          {dropdowns.map(([key, label]) => {
+            const options = counts[key];
+            const selected = filters[key];
+            if (!selected && !options.size) return null;
+            const labels: Record<string, string> = key === 'fees' ? feeLabels : key === 'stipend' ? stipendLabels : key === 'deadline' ? deadlineLabels : {};
+            const choices = key === 'stipend' || key === 'fees' ? Object.keys(labels) :
+              Array.from(new Set([...options.keys(), ...(selected ? [selected] : [])])).sort();
+            return (
+              <select key={key} aria-label={label} value={selected}
+                onChange={event => setFilters({ ...filters, [key]: event.target.value })}
+                className="text-xs py-1.5 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700">
+                <option value="">{label}</option>
+                {choices.map(value => (
+                  <option key={value} value={value} disabled={!options.has(value) && selected !== value}>
+                    {labels[value] ?? value} ({options.get(value) ?? 0})
+                  </option>
+                ))}
+              </select>
+            );
+          })}
 
           {/* Clear Filters Button */}
           {hasActiveFilters && (
@@ -273,15 +190,15 @@ export const OpportunitiesView: React.FC<OpportunitiesViewProps> = ({
             <Compass className="w-6 h-6" />
           </div>
           <h3 className="text-base font-semibold text-slate-900 mb-1">
-            {mode === 'saved'
+            {isLoading ? 'Loading opportunities…' : hasActiveFilters ? 'No matching opportunities found' : mode === 'saved'
               ? 'No saved opportunities yet'
               : mode === 'expired'
               ? 'No expired opportunities found'
               : 'No matching opportunities found'}
           </h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto mb-4">
-            {hasActiveFilters
-              ? 'Try widening your search terms or clearing selected type and domain filters.'
+            {isLoading ? null : hasActiveFilters
+              ? 'Try a broader search or clear your filters.'
               : mode === 'saved'
               ? 'Click the bookmark icon on any opportunity card to save it for easy access here.'
               : 'New openings across India will appear here as opportunities are discovered.'}

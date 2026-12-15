@@ -167,7 +167,7 @@ export async function fetchSavedOpportunityIds(
 }
 
 /**
- * Persists bookmarking an opportunity (with snapshot labeled explicitly as demo data).
+ * Persists bookmarking an opportunity (with snapshot and source provenance).
  */
 export async function persistSaveOpportunity(
   userId: string,
@@ -186,9 +186,13 @@ export async function persistSaveOpportunity(
       opportunityType: opportunity.opportunityType,
       domain: opportunity.domain,
       stipendOrSalary: opportunity.stipendOrSalary,
+      compensationStatus: opportunity.compensationStatus,
+      applicantFeeStatus: opportunity.applicantFeeStatus,
       deadline: opportunity.deadline,
       matchScore: opportunity.matchScore,
-      verificationBadge: 'Demo data — not verified',
+      verificationBadge: opportunity.verificationBadge,
+      sourceUrl: opportunity.sourceUrl,
+      applicationUrl: opportunity.applicationUrl,
     };
 
     const { error } = await supabase.from('saved_opportunities').upsert(
@@ -196,7 +200,7 @@ export async function persistSaveOpportunity(
         user_id: userId,
         opportunity_id: opportunity.id,
         opportunity_snapshot: snapshot,
-        is_demo_data: true,
+        is_demo_data: opportunity.verificationBadge === 'Demo data — not verified',
       },
       { onConflict: 'user_id,opportunity_id' }
     );

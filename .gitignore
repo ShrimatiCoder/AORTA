@@ -45,3 +45,8 @@ npm-debug.log*
 .idea/
 .vscode/
 .claude/
+
+# Local previews and working copies
+/.local/
+# This specific file is a Keynote presentation.
+!/docs/academic/presentation/AORTA Project Presentation.key

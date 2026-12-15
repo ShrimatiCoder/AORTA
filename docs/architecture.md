@@ -1,115 +1,94 @@
-# AORTA System Architecture
+# AORTA architecture
 
-Automatic Optimized Resume Tailoring and Addressing (AORTA) is an AI-powered career assistance platform for students and early-career professionals in India.
+Updated 8 December 2026. This document describes the current working implementation; the project specification describes the broader product goal.
 
-## 1. High-Level Architecture Overview
+## Current application
 
-AORTA is structured as a decoupled client-server architecture with managed backend services for persistence, authentication, and AI-assisted workflows:
+```text
+Astro routes / React / TypeScript / Tailwind
+  ├── Supabase Auth: sign-in and sessions
+  ├── Supabase PostgreSQL: profiles, saved_opportunities, resumes (RLS)
+  ├── Supabase Storage: private resumes bucket (RLS)
+  ├── extract-resume Edge Function: authenticated PDF/DOCX text extraction
+  └── opportunities catalog: read-only for signed-in users
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                      Client Layer                           │
-│  React 19 + TypeScript + Vite + Tailwind CSS                │
-│  (Hosted on Vercel)                                         │
-└──────────────────────────────┬──────────────────────────────┘
-                               │ HTTPS / JSON REST
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│                      Backend API Layer                      │
-│  Python 3.14 + FastAPI + Uvicorn                            │
-│  (Hosted on Render)                                         │
-│  - REST Endpoints (/api/health, /resumes, /profiles, etc.)  │
-│  - CORS configured for frontend origins                     │
-└──────────────┬──────────────────────────────┬───────────────┘
-               │                              │
-               ▼                              ▼
-┌──────────────────────────────┐ ┌────────────────────────────┐
-│      Supabase Platform       │ │       AI & Processing      │
-│  - PostgreSQL Database       │ │  - PyMuPDF & python-docx   │
-│  - Supabase Auth (JWT/RLS)   │ │  - scikit-learn & TF-IDF   │
-│  - Row Level Security (RLS)  │ │  - Semantic Embeddings     │
-│  - Storage (Resumes)         │ │  - LLM Provider API        │
-└──────────────────────────────┘ └────────────────────────────┘
+Operator → import-jsearch Edge Function → JSearch → opportunities catalog
 ```
 
----
+The frontend does not call FastAPI. `backend/` retains an earlier, independently tested resume API, but is not required to run the current interface. Its asymmetric JWT verification needs repair before that API is used again. Do not introduce new duplicate resume behavior there.
 
-## 2. Component Details
+Astro serves the dashboard at `/` and the catalog at `/opportunities/`. Both hydrate the existing React workspace, which handles authentication, navigation, and listing interactions. JSearch is implemented as a server-side import. AI generation remains planned.
 
-### 2.1 Frontend (`frontend/`)
-- **Framework & Tooling**: React 19, TypeScript 6, Vite 8 (`@vitejs/plugin-react`).
-- **Styling**: Tailwind CSS v4 using `@tailwindcss/vite` plugin and unified design tokens.
-- **Responsibilities**:
-  - User registration, authentication forms, and profile management.
-  - Interactive dashboard for opportunity discovery across India.
-  - Resume upload interface (PDF/DOCX) and inline profile editing.
-  - Application progress and deadline tracking.
-- **Local Dev Server**: Runs on `http://localhost:5173`.
+## Profile-based skill matching
 
-### 2.2 Backend (`backend/`)
-- **Framework**: FastAPI with asynchronous handlers and Uvicorn ASGI server.
-- **Runtime**: Python 3.14 (managed via virtual environment at `backend/venv` / `backend/.venv`).
-- **Entry Points**:
-  - `backend/app/main.py`: Core FastAPI application instance with CORS middleware and API routers.
-  - `backend/main.py`: Top-level runner exporting `app`.
-- **Health Check**: `GET /api/health` returning `{"status": "ok", "service": "aorta-api", "healthy": true}`.
-- **CORS Configuration**: Explicitly permits `http://localhost:5173` with credentials and standard HTTP methods.
+Implemented locally on 11 December 2026. `frontend/src/utils/opportunityMatching.ts` computes listed skill coverage in the browser from profile skills and project technologies. It uses exact, case-insensitive skill comparison with a small explicit alias map (for example JS/JavaScript and Postgres/PostgreSQL). It does not infer skill possession from free-text descriptions, education or certificates.
 
-### 2.3 Database & Authentication (Supabase)
-- **Database**: Managed PostgreSQL through Supabase.
-  - Core tables for user profiles, education, experiences, skills, projects, and certifications.
-  - Tables for scraped/verified opportunities and application tracker records.
-- **Authentication**: Supabase Auth handling email/password, session tokens, and JWT verification.
-- **Security & Authorization**: Row Level Security (RLS) policies enforcing user data isolation at the database layer.
+Catalog rows currently have no structured requirements field. The matcher reads dedicated single-line lists labeled `Skills:`, `Required skills:`, `Skills required:` or `Technical skills:` from descriptions, splitting comma, semicolon or pipe-separated values. If no explicit list is available, requirements are unavailable and the score is omitted. Multiline requirements, prose extraction, semantic matching and eligibility checks remain future work.
 
-### 2.4 Planned AI & Document Processing
-- **Document Text Extraction**:
-  - `PyMuPDF` (`fitz`): High-accuracy extraction from PDF resumes.
-  - `python-docx`: Parsing and generation of Word documents.
-- **Opportunity Matching & Eligibility**:
-  - Hybrid scoring: Rule-based eligibility filters combined with scikit-learn TF-IDF keyword vectorization.
-  - Semantic embeddings for qualification and domain alignment.
-- **Resume Tailoring**:
-  - LLM API integration with strict grounding prompts to prevent hallucinated qualifications or exaggerated claims.
-  - Transparent versioning and diff previews before user export.
+Coverage is the percentage of unique listed skills recorded in the profile, with matching evidence and unrecorded skills shown in listing details and the opportunity-specific Skill Gap Analysis view. Listings are ranked by coverage; unscored listings remain last, preserving their catalog order. Profile changes recompute results without external AI calls or database writes. Demo mode uses the same algorithm on the sample profile. Unknown deadlines retain their existing status; expired listings are excluded from dashboard recommendations and skill-gap selection.
 
----
+Validation: 30 frontend tests passed, production build passed, and a local browser check with isolated profile/catalog responses confirmed project evidence, alias matching, unavailable requirements, profile edits updating scores, ranking and detail rendering. This does not establish the coverage of skill lists in the production catalog.
 
-## 3. Prerequisites & Local Development
+## Source ownership
 
-### Prerequisites
-- Node.js >= 20.x and npm >= 10.x
-- Python >= 3.12 (Python 3.14 recommended)
-- Git
+- `frontend/src/App.tsx`: session, navigation, profile and opportunity state, resume operation orchestration.
+- `frontend/src/services/supabaseService.ts`: profile and bookmark persistence.
+- `frontend/src/services/resumeService.ts`: upload, list mapping, and resume service entry points.
+- `frontend/src/services/resumeOperations.ts`: deletion and extraction operations with an injectable client for regression tests.
+- `supabase/functions/extract-resume/`: authenticated extraction using unpdf and Mammoth; operates as the caller under RLS.
+- `supabase/migrations/`: database and Storage policy definitions. Education, experience, projects, and certifications are fields in profiles, not standalone tables.
+- `frontend/src/data/mockOpportunities.ts`: demo opportunity records; scores are illustrative.
 
-### Backend Setup & Execution
-```bash
-# Navigate to backend directory
-cd backend
+## Resume lifecycle
 
-# Activate virtual environment
-source .venv/bin/activate    # Or: source venv/bin/activate
+1. Validate extension, size (5 MB), and signature in the browser.
+2. Upload to the private bucket under the authenticated user's folder.
+3. Insert metadata with pending extraction status. Attempt object cleanup if insertion fails.
+4. Invoke `extract-resume`, which validates identity, reads the caller's record/file, validates document structure, and records extraction results.
+5. Refresh the list. Display pending, completed, empty, or failed extraction and any stored error message. Upload success and extraction failure are separate outcomes.
+6. Allow explicit extraction retry. An unavailable function can leave the row pending; the UI explains refresh/retry rather than assuming success. Do not mark an invocation timeout as a server failure: the remote operation might still finish.
+7. On deletion, remove the object before its metadata. If object removal fails, keep the row and show a retryable error. If metadata removal fails, retain the row and ask the user to retry deletion.
 
-# Install dependencies
-pip install -r requirements.txt
+Storage and database mutations are not transactional. These operations depend on the deployed RLS policies. A future durable job system should coordinate simultaneous extraction/deletion, orphan cleanup, and automatic retries. Scanned PDFs require OCR and are currently unsupported. Tailoring matches resume text to catalog opportunity wording in the browser. Users review proposed highlights and skill ordering, edit the resulting plain-text draft, and save a private snapshot in `tailored_resume_versions`. Primary selection and generative AI rewriting remain unavailable.
 
-# Start FastAPI development server
-uvicorn main:app --reload --port 8000
-```
-- Health Check: `curl http://localhost:8000/api/health`
+Demo reset is disabled while authenticated and also guarded in the handler. It must never populate a signed-in user's editable profile with demo defaults.
 
-### Frontend Setup & Execution
-```bash
-# Navigate to frontend directory
-cd frontend
+## Development and validation
 
-# Install dependencies
+From `frontend/`:
+
+```sh
 npm install
-
-# Start Vite development server
 npm run dev
-
-# Run production build
+npm test
 npm run build
+npm run lint
 ```
-- Frontend local URL: `http://localhost:5173`
+
+Copy `frontend/.env.example` to `.env.local` and set the Supabase project URL and publishable key. Deploy migrations and `extract-resume` to that project before testing authenticated flows. The function performs its own authentication; the checked-in function config disables the gateway JWT check for this function only.
+
+Frontend operation tests exercise the actual service functions using a fake Supabase client, including storage failures, metadata failures, inaccessible rows, extraction statuses, and network failures. They do not verify a deployed database or Edge Function. Browser and deployed cross-user isolation tests are still needed.
+
+For maintenance of the retained Python API, use `uv sync` and `uv run pytest` in `backend/`. Dependencies are declared in `pyproject.toml` and `uv.lock`; there is no requirements.txt.
+
+## India opportunities import
+
+Deploy migration `20261207000000_opportunities.sql` to the target Supabase project, then deploy `import-jsearch` using the checked-in function configuration. Configure these secrets in the project's Edge Function settings:
+
+- `JSEARCH_API_KEY` — RapidAPI JSearch subscription key by default.
+- `JSEARCH_TRANSPORT` — optionally set to `direct` for an OpenWeb Ninja key, or leave unset for RapidAPI.
+- `OPPORTUNITIES_IMPORT_SECRET` — a high-entropy secret dedicated to invoking this function. Keep it with your operator credentials.
+
+The function uses Supabase's injected URL and service role credentials. Invoke it from a trusted environment with `POST` and the importer secret in the `x-import-secret` header. For example, if your shell already has the secret and project URL:
+
+```sh
+curl --fail-with-body -X POST \
+  -H "x-import-secret: ${OPPORTUNITIES_IMPORT_SECRET}" \
+  "${AORTA_SUPABASE_URL}/functions/v1/import-jsearch"
+```
+
+One run requests one page each of Indian entry-level jobs and internships posted in the past month. The importer upserts by provider and listing ID, so reruns preserve bookmarks. Missing deadlines stay unknown. Provider pay text is preserved, and importing a result does not verify it. The catalog retains older records and does not infer that a job has closed from its absence in search results. Run it manually to validate coverage and quota before configuring a schedule.
+
+Signed-in users see the shared catalog on Overview and Explore Opportunities. Demo mode uses fixtures, and existing demo bookmarks remain in Saved. Search providers and API keys are not exposed to the browser.
+
+Use the same authenticated importer with `?scope=iit` or `?scope=nit` to request a page of institute internships and retain matching employers. These searches cover listings indexed by JSearch, including indexed LinkedIn jobs. Faculty posts and government notices can be added after checking the issuing organisation's notice, application link and closing date. Reviewed batches live in `supabase/catalog/` and upsert by programme and intake so saved listings keep their IDs.

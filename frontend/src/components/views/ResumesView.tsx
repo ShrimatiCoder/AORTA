@@ -11,22 +11,27 @@ import {
   RefreshCw,
   Loader2,
 } from 'lucide-react';
-import type { ResumeEntry, ResumeOperationResult } from '../../types';
+import { SavedVersions, TailoringEditor } from './ResumeTailoring';
+import type { Opportunity, ProjectEntry, ResumeEntry, ResumeOperationResult } from '../../types';
 
 interface ResumesViewProps {
   resumes: ResumeEntry[];
+  opportunities: Opportunity[];
+  projects: ProjectEntry[];
+  authenticated: boolean;
   // Called with a File object after validation; uploads and refreshes list via parent.
   onAddResume: (file: File) => Promise<ResumeOperationResult>;
   onDeleteResume: (id: string) => Promise<ResumeOperationResult>;
-  onSetPrimaryResume?: (id: string) => void;
+  onRetryExtraction: (id: string) => Promise<ResumeOperationResult>;
   onRefreshResumes?: () => Promise<void> | void;
   isLoading?: boolean;
 }
 
 export const ResumesView: React.FC<ResumesViewProps> = ({
-  resumes,
+  resumes, opportunities, projects, authenticated,
   onAddResume,
   onDeleteResume,
+  onRetryExtraction,
   onRefreshResumes,
   isLoading = false,
 }) => {
@@ -36,11 +41,12 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Tailoring Workflow Simulation Modal
+  const [versionRevision, setVersionRevision] = useState(0);
   const [tailorModalResume, setTailorModalResume] = useState<ResumeEntry | null>(null);
 
   // Validation: PDF or DOCX, max 5MB
   const validateAndProcessFile = async (file: File) => {
+    if (isSubmitting || isLoading) return;
     setUploadError(null);
     setUploadSuccess(null);
 
@@ -65,6 +71,7 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
         setUploadError(result.error || 'Upload failed');
       } else {
         setUploadSuccess(`Successfully uploaded "${file.name}".`);
+        if (result.warning) setUploadError(result.warning);
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
         }
@@ -93,8 +100,10 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
   };
 
   const handleDelete = async (id: string, title: string) => {
+    if (isSubmitting || isLoading) return;
     setUploadError(null);
     setUploadSuccess(null);
+    setIsSubmitting(true);
     try {
       const result = await onDeleteResume(id);
       if (result && !result.success) {
@@ -104,6 +113,24 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
       }
     } catch (err: any) {
       setUploadError(err?.message || 'Delete failed');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRetry = async (id: string) => {
+    if (isSubmitting || isLoading) return;
+    setIsSubmitting(true);
+    setUploadError(null);
+    setUploadSuccess(null);
+    try {
+      const result = await onRetryExtraction(id);
+      if (result.success) setUploadSuccess('Resume text extracted successfully.');
+      else setUploadError(result.error || 'Extraction failed. Please retry.');
+    } catch {
+      setUploadError('Extraction could not be completed. Please retry.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -115,8 +142,8 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
         <div>
           <p className="font-semibold text-amber-950">Resume Storage & Document Parsing Notice</p>
           <p className="mt-0.5 text-amber-800">
-            Uploaded resumes are securely stored in Supabase Storage with document text extracted by the backend
-            (via PyMuPDF and python-docx). LLM-grounded tailoring and keyword matching are simulated in preview mode.
+            Your uploaded files are stored privately. Text extraction supports PDF and DOCX files; scanned PDFs
+            need OCR and are not supported yet.
           </p>
         </div>
       </div>
@@ -172,7 +199,7 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        onClick={() => !isSubmitting && fileInputRef.current?.click()}
+        onClick={() => !isSubmitting && !isLoading && fileInputRef.current?.click()}
         className={`border-2 border-dashed rounded-2xl p-8 text-center cursor-pointer transition-colors ${
           isDragging
             ? 'border-indigo-500 bg-indigo-50/50'
@@ -184,7 +211,7 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
           type="file"
           accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
           onChange={handleFileChange}
-          disabled={isSubmitting}
+          disabled={isSubmitting || isLoading}
           className="hidden"
         />
         <div className="w-12 h-12 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto mb-3">
@@ -205,13 +232,13 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
       {uploadError && (
         <div className="flex items-center gap-2 p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs">
           <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{uploadError}</span>
+          <span role="alert">{uploadError}</span>
         </div>
       )}
       {uploadSuccess && (
         <div className="flex items-center gap-2 p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl text-xs">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{uploadSuccess}</span>
+          <span role="status">{uploadSuccess}</span>
         </div>
       )}
 
@@ -257,12 +284,30 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
                   </div>
                 </div>
 
+                <div className="mt-3 text-xs text-slate-600" aria-live="polite">
+                  <p>Text extraction: {resume.extractionStatus === 'completed'
+                    ? `Completed (${resume.wordCount ?? 0} words)`
+                    : resume.extractionStatus === 'empty' ? 'No selectable text'
+                    : resume.extractionStatus === 'failed' ? 'Failed'
+                    : 'Pending — refresh to check, or retry if it has stalled'}</p>
+                  {resume.errorMessage && <p className="mt-1 text-amber-800">{resume.errorMessage}</p>}
+                  {resume.extractionStatus !== 'completed' && (
+                    <button type="button" disabled={isLoading || isSubmitting}
+                      onClick={() => handleRetry(resume.id)}
+                      className="mt-2 rounded-lg px-3 py-2 bg-slate-100 text-indigo-700 disabled:opacity-50">
+                      Retry text extraction
+                    </button>
+                  )}
+                </div>
+
                 <div className="pt-4 mt-4 border-t border-slate-100 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
+                      disabled={!authenticated || resume.extractionStatus !== 'completed'}
+                      title={!authenticated ? 'Sign in to tailor an uploaded resume' : resume.extractionStatus !== 'completed' ? 'Complete text extraction first' : undefined}
                       onClick={() => setTailorModalResume(resume)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors disabled:opacity-50"
                     >
                       <Sparkles className="w-3.5 h-3.5" /> Start Tailoring
                     </button>
@@ -282,6 +327,8 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
                   <button
                     type="button"
                     onClick={() => handleDelete(resume.id, resume.title)}
+                    disabled={isLoading || isSubmitting}
+                    aria-label={`Delete ${resume.title}`}
                     className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                     title="Delete resume entry"
                   >
@@ -298,59 +345,16 @@ export const ResumesView: React.FC<ResumesViewProps> = ({
         )}
       </div>
 
-      {/* Tailoring Workflow Demo Modal */}
-      {tailorModalResume && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
-          onClick={() => setTailorModalResume(null)}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-indigo-600" />
-              <h3 className="text-base font-bold text-slate-900">
-                AORTA Resume Tailoring Engine (Preview)
-              </h3>
-            </div>
-
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900">
-              <p className="font-semibold mb-1">Milestone 2 Workflow Demonstration</p>
-              <p>
-                In the complete pipeline (Milestone 4), AORTA will analyze the selected job description against
-                "{tailorModalResume.title}", identifying missing domain keywords without inventing false experience.
-              </p>
-            </div>
-
-            <div className="space-y-2 text-xs text-slate-600">
-              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
-                <span>Selected Master Resume:</span>
-                <span className="font-semibold text-slate-800">{tailorModalResume.fileName}</span>
-              </div>
-              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
-                <span>Target Focus:</span>
-                <span className="font-semibold text-slate-800">{tailorModalResume.targetRole || 'Not specified'}</span>
-              </div>
-              <div className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-100">
-                <span>Tailored Versions Created:</span>
-                <span className="font-semibold text-indigo-600">{tailorModalResume.tailoredVersionCount}</span>
-              </div>
-            </div>
-
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={() => setTailorModalResume(null)}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700"
-              >
-                Close Preview
-              </button>
-            </div>
-          </div>
-        </div>
+      {authenticated && <SavedVersions revision={versionRevision} resumes={resumes} />}
+      {tailorModalResume && authenticated && (
+        <TailoringEditor key={tailorModalResume.id} resume={tailorModalResume} opportunities={opportunities} projects={projects}
+          onClose={() => setTailorModalResume(null)}
+          onSaved={() => {
+            setTailorModalResume(null);
+            setUploadError(null);
+            setUploadSuccess('Tailored version saved.');
+            setVersionRevision(v => v + 1);
+          }} />
       )}
     </div>
   );

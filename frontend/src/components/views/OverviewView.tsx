@@ -15,6 +15,7 @@ import { OpportunityCard } from '../common/OpportunityCard';
 
 interface OverviewViewProps {
   opportunities: Opportunity[];
+  isDemo: boolean;
   userProfile: UserProfile;
   onNavigate: (view: ViewType) => void;
   onToggleSave: (id: string) => void;
@@ -23,6 +24,7 @@ interface OverviewViewProps {
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
   opportunities,
+  isDemo,
   userProfile,
   onNavigate,
   onToggleSave,
@@ -59,7 +61,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       return daysA - daysB;
     });
 
-  const matchedCount = activeOpportunities.filter((o) => o.matchScore >= 75).length;
+  const matchedCount = activeOpportunities.filter((o) => (o.matchScore ?? 0) >= 75).length;
   const upcomingCount = upcomingDeadlinesList.filter((o) => {
     const a = evaluateDeadline(o.deadline);
     return a.daysRemaining !== null && a.daysRemaining <= 30;
@@ -67,9 +69,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const applicationsTracked = 3; // Illustrative tracked applications for MVP
 
   // Top recommended opportunities
-  const recommendedOpps = [...activeOpportunities]
-    .sort((a, b) => b.matchScore - a.matchScore)
-    .slice(0, 3);
+  const featuredOpportunities = (isDemo
+    ? [...activeOpportunities].sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0))
+    : opportunities.filter((opportunity) => evaluateDeadline(opportunity.deadline).status !== 'expired')
+  ).slice(0, 3);
 
   return (
     <div className="space-y-6">
@@ -85,7 +88,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               Welcome back, {userProfile.fullName ? userProfile.fullName.split(' ')[0] : 'Scholar'}!
             </h1>
             <p className="text-xs text-slate-600 mt-1 max-w-xl">
-              Track deadlines, match with verified opportunities from Indian institutions and enterprises, and tailor your profile without inflated claims.
+              Browse opportunities across India, save listings, and manage your profile and resumes.
             </p>
           </div>
 
@@ -120,13 +123,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm hover:border-indigo-300 cursor-pointer transition-all"
         >
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-medium text-slate-500">Matched Opportunities</span>
+            <span className="text-xs font-medium text-slate-500">Skills ≥ 75% covered</span>
             <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600">
               <Sparkles className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-bold text-slate-900">{matchedCount}</div>
-          <p className="text-[11px] text-slate-500 mt-1">High compatibility (&ge; 75%)</p>
+          <p className="text-[11px] text-slate-500 mt-1">Listed skills recorded in your profile</p>
         </div>
 
         {/* Saved Opportunities */}
@@ -180,10 +183,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div>
               <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
                 <TrendingUp className="w-5 h-5 text-indigo-600" />
-                Recommended Opportunities
+                Opportunities for Your Skills
               </h2>
               <p className="text-xs text-slate-500">
-                Top opportunities matched to your skills and qualifications
+                Ranked by listed skill coverage; check eligibility with the issuer
               </p>
             </div>
             <button
@@ -196,7 +199,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-4">
-            {recommendedOpps.map((opp) => (
+            {featuredOpportunities.map((opp) => (
               <OpportunityCard
                 key={opp.id}
                 opportunity={opp}
@@ -257,7 +260,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <div>
                 <h4 className="text-sm font-bold text-indigo-950 mb-1">Optimize Your Match Quality</h4>
                 <p className="text-xs text-indigo-900/80 leading-relaxed mb-3">
-                  Indian technical roles heavily evaluate hands-on projects and cloud or AI toolchains. Add your GitHub repositories or certifications to unlock tailored matches.
+                  Indian technical roles heavily evaluate hands-on projects and cloud or AI toolchains. Record your skills and project technologies to update your skill coverage.
                 </p>
                 <div className="flex items-center gap-2">
                   <button

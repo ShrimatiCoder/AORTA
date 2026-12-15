@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Menu, ShieldAlert, User, Activity, LogOut, Database, Check, RefreshCw } from 'lucide-react';
+import React from 'react';
+import { Menu, ShieldAlert, User, LogOut, Database, Check, RefreshCw } from 'lucide-react';
 import type { UserProfile, ViewType } from '../../types';
 
 interface HeaderProps {
@@ -20,24 +20,6 @@ export const Header: React.FC<HeaderProps> = ({
   isAuthenticated,
   syncStatus = 'local',
 }) => {
-  const [backendHealthy, setBackendHealthy] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    // Check backend health endpoint
-    fetch('http://localhost:8000/api/health')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data && data.healthy) {
-          setBackendHealthy(true);
-        } else {
-          setBackendHealthy(false);
-        }
-      })
-      .catch(() => {
-        setBackendHealthy(false);
-      });
-  }, []);
-
   return (
     <header className="sticky top-0 z-20 bg-white border-b border-slate-200">
       {/* Demonstration Banner */}
@@ -45,7 +27,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2 overflow-hidden">
           <ShieldAlert className="w-3.5 h-3.5 text-amber-600 shrink-0" />
           <span className="truncate">
-            <strong>Demonstration Mode:</strong> All opportunities, deadlines, and match scores are demo fixtures and have not been independently verified.
+            {isAuthenticated ? <>Skill coverage uses your recorded profile. Confirm eligibility and availability with the source.</> : <><strong>Demonstration Mode:</strong> Sample listings and profile. Skill coverage updates when you edit the demo profile.</>}
           </span>
         </div>
         <div className="hidden sm:flex items-center gap-3 shrink-0 text-[11px] text-amber-800">
@@ -68,12 +50,6 @@ export const Header: React.FC<HeaderProps> = ({
             {syncStatus === 'local' && <span>Demo Session (Unsaved)</span>}
           </span>
 
-          {backendHealthy !== null && (
-            <span className="flex items-center gap-1 font-medium">
-              <Activity className="w-3 h-3" />
-              API: {backendHealthy ? 'Online (8000)' : 'Offline'}
-            </span>
-          )}
         </div>
       </div>
 

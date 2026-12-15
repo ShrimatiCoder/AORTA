@@ -8,7 +8,7 @@ export type ViewType =
   | 'skills'
   | 'settings';
 
-export type OpportunityType = 'Full-time' | 'Internship' | 'Research' | 'Fellowship';
+export type OpportunityType = 'Full-time' | 'Part-time' | 'Contract' | 'Job' | 'Internship' | 'Research' | 'Fellowship';
 
 export type OpportunityDomain =
   | 'Software Engineering'
@@ -24,23 +24,27 @@ export interface Opportunity {
   id: string;
   title: string;
   organization: string;
-  organizationType: 'Enterprise' | 'Startup' | 'Public Sector / Govt' | 'Research Institute';
+  hostCategory?: 'IIT' | 'NIT' | 'Government' | 'Private company' | 'Other host';
+  organizationType?: 'Enterprise' | 'Startup' | 'Public Sector / Govt' | 'Research Institute';
   location: string;
   isRemote: boolean;
   opportunityType: OpportunityType;
-  domain: OpportunityDomain;
+  domain?: OpportunityDomain;
   stipendOrSalary: string;
+  compensationStatus?: 'paid' | 'unpaid' | 'unknown';
+  applicantFeeStatus?: 'none' | 'required' | 'unknown';
   deadline: string | null; // ISO YYYY-MM-DD or null
   sourceName: string;
   sourceUrl: string;
-  verificationBadge: 'Demo data — not verified';
+  verificationBadge: 'Demo data — not verified' | 'Imported — unverified' | 'Source verified';
   eligibilitySummary: string;
   eligibilityCriteria: string[];
   requiredSkills: string[];
   description: string;
   applicationUrl: string;
   saved: boolean;
-  matchScore: number; // 0 - 100 illustrative
+  matchScore?: number; // Percentage of listed skills recorded in the profile
+  skillMatch?: { requirements: string[]; matched: string[]; missing: string[]; score?: number; evidence: { skill: string; sources: string[] }[] };
 }
 
 export interface EducationEntry {
@@ -109,6 +113,7 @@ export interface BackendResume {
   processing_status: string | null;
   extraction_status: string | null;
   word_count: number | null;
+  error_message?: string | null;
   is_primary: boolean | null;
   created_at: string | null;
   updated_at: string | null;
@@ -121,6 +126,7 @@ export interface BackendResumeListResponse {
 export interface ResumeOperationResult {
   success: boolean;
   error?: string;
+  warning?: string;
   resumeId?: string;
 }
 
@@ -153,6 +159,7 @@ export interface ResumeEntry {
   processingStatus?: string;
   /** Extraction status */
   extractionStatus?: string;
+  errorMessage?: string;
   /** Word count of extracted text */
   wordCount?: number;
   /** Creation timestamp */

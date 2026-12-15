@@ -1,0 +1,14 @@
+# Minimal Supabase CLI config. Only the settings needed for Edge Function deploys.
+project_id = "ffsnzyjzioxzgwrmcfyl"
+
+# The function verifies the caller itself (supabase.auth.getUser), which works with
+# both legacy and asymmetric JWT signing keys.
+[functions.extract-resume]
+verify_jwt = false
+
+# Protected by the dedicated importer secret inside the function.
+[functions.import-jsearch]
+verify_jwt = false
+
+[functions.discover-internships]
+verify_jwt = false

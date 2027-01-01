@@ -10,14 +10,16 @@ import {
 
 interface SettingsViewProps {
   onResetSessionData: () => void;
+  isAuthenticated?: boolean;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ onResetSessionData }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({ onResetSessionData, isAuthenticated = false }) => {
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [deadlineReminders, setDeadlineReminders] = useState(true);
   const [resetConfirmed, setResetConfirmed] = useState(false);
 
   const handleReset = () => {
+    if (isAuthenticated) return;
     onResetSessionData();
     setResetConfirmed(true);
     setTimeout(() => setResetConfirmed(false), 3000);
@@ -122,13 +124,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onResetSessionData }
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
               <p className="text-slate-400 font-medium text-[11px]">Backend API</p>
-              <p className="text-slate-800 font-semibold mt-0.5">Python 3.14 + FastAPI</p>
-              <p className="text-slate-500 text-[11px]">Port 8000 &bull; CORS Enabled</p>
+              <p className="text-slate-800 font-semibold mt-0.5">Supabase Edge Functions</p>
+              <p className="text-slate-500 text-[11px]">Resume text extraction</p>
             </div>
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
               <p className="text-slate-400 font-medium text-[11px]">Database & Auth</p>
               <p className="text-slate-800 font-semibold mt-0.5">Supabase PostgreSQL</p>
-              <p className="text-slate-500 text-[11px]">Planned for Milestone 3</p>
+              <p className="text-slate-500 text-[11px]">Profiles, bookmarks, and resumes</p>
             </div>
           </div>
         </div>
@@ -140,13 +142,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onResetSessionData }
             Reset Local Session Data
           </h2>
           <p className="text-xs text-slate-500 mb-3">
-            Reverts all saved opportunities, profile edits, and resume entries to factory demo state.
+            {isAuthenticated ? 'Demo reset is unavailable while signed in, to protect your profile.' : 'Reverts demo opportunities, profile edits, and resume entries to their initial state.'}
           </p>
 
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={handleReset}
+              disabled={isAuthenticated}
               className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition-colors"
             >
               Reset Session to Demo Defaults

@@ -17,6 +17,7 @@ import type {
   ProjectEntry,
   CertificationEntry,
 } from '../../types';
+import { ProfileIssueReport } from './ProfileIssueReport';
 
 interface ProfileViewProps {
   userProfile: UserProfile;
@@ -265,20 +266,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Session / Supabase Status Notice */}
-      <div className={`border rounded-xl p-4 text-xs flex items-start gap-3 shadow-xs ${
-        isAuthenticated ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-blue-50 border-blue-200 text-blue-900'
-      }`}>
-        <Info className={`w-4 h-4 shrink-0 mt-0.5 ${isAuthenticated ? 'text-emerald-600' : 'text-blue-600'}`} />
-        <div className="flex-1">
-          <p className="font-semibold">{isAuthenticated ? 'Supabase Database Persistence Active' : 'Active Session State Notice'}</p>
-          <p className="mt-0.5">
-            {isAuthenticated
-              ? 'Your profile is securely linked to your Supabase account and stored in PostgreSQL with Row Level Security. All modifications save directly to the cloud.'
-              : 'You are currently in temporary demo mode. Changes are interactive across dashboard tabs, but will reset upon page reload unless signed in with Supabase.'}
-          </p>
+      {!isAuthenticated && (
+        <div className="flex items-start gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-xs text-blue-900">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+          <p>Demo changes reset when you reload the page.</p>
         </div>
-      </div>
+      )}
 
       {saveError && (
         <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 flex items-center justify-between">
@@ -316,7 +309,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           disabled={isSaving}
           className="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-400 text-white transition-colors shadow-xs flex items-center gap-1.5"
         >
-          {isSaving ? 'Saving to Database...' : saveSuccessNotice ? 'Profile Saved to Supabase!' : 'Save Profile Changes'}
+          {isSaving ? 'Saving…' : saveSuccessNotice && !saveError ? 'Profile saved' : 'Save Profile Changes'}
         </button>
       </div>
 
@@ -851,6 +844,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         )}
       </div>
+      {isAuthenticated && <ProfileIssueReport />}
     </div>
   );
 };

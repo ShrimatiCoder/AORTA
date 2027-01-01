@@ -10,6 +10,7 @@ import {
   Settings,
   X,
   GraduationCap,
+  ClipboardList,
 } from 'lucide-react';
 import type { ViewType } from '../../types';
 
@@ -20,6 +21,7 @@ interface SidebarProps {
   expiredCount: number;
   isOpenMobile: boolean;
   onCloseMobile: () => void;
+  canManageIssues?: boolean;
 }
 
 interface NavItem {
@@ -36,6 +38,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   expiredCount,
   isOpenMobile,
   onCloseMobile,
+  canManageIssues = false,
 }) => {
   const navItems: NavItem[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -47,6 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'skills', label: 'Skill Gap Analysis', icon: BarChart3 },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
+  if (canManageIssues) navItems.push({ id: 'issue-reports', label: 'Issue Reports', icon: ClipboardList });
 
   const handleNavClick = (viewId: ViewType) => {
     onSelectView(viewId);

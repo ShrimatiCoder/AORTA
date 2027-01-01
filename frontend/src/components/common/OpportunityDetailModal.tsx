@@ -46,13 +46,13 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold tracking-wide uppercase px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
                 <ShieldAlert className="w-3.5 h-3.5 text-amber-600" />
-                Demo data — not verified
+                {opportunity.verificationBadge}
               </span>
               <span className="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700">
                 {opportunity.opportunityType}
               </span>
               <span className="text-xs font-medium px-2 py-0.5 rounded bg-indigo-50 text-indigo-700">
-                {opportunity.domain}
+                {opportunity.domain ?? opportunity.sourceName}
               </span>
             </div>
             <h2 id="modal-opp-title" className="text-xl font-bold text-slate-900">
@@ -61,7 +61,7 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 mt-1">
               <span className="flex items-center gap-1 font-medium text-slate-700">
                 <Building className="w-3.5 h-3.5 text-slate-400" />
-                {opportunity.organization} ({opportunity.organizationType})
+                {opportunity.organization}{opportunity.organizationType && ` (${opportunity.organizationType})`}
               </span>
               <span className="flex items-center gap-1">
                 <MapPin className="w-3.5 h-3.5 text-slate-400" />
@@ -86,18 +86,6 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
 
         {/* Modal content body */}
         <div className="p-6 space-y-5 max-h-[70vh] overflow-y-auto text-sm text-slate-700">
-          {/* Important demonstration notice */}
-          <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl text-xs text-amber-900">
-            <p className="font-semibold flex items-center gap-1.5 mb-1">
-              <ShieldAlert className="w-4 h-4 text-amber-700" />
-              Opportunity Verification Status
-            </p>
-            <p>
-              This opportunity is populated from local demonstration fixtures for UI and logic evaluation.
-              Organizations, eligibility criteria, and deadlines in demo mode are not verified against real-time official gazettes or career portals.
-            </p>
-          </div>
-
           {/* Deadline details */}
           <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -121,12 +109,13 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
           {/* Description */}
           <div>
             <h4 className="font-semibold text-slate-900 mb-2">Role Overview & Responsibilities</h4>
-            <p className="text-slate-600 leading-relaxed">{opportunity.description}</p>
+            <p className="whitespace-pre-line break-words text-slate-600 leading-relaxed">{opportunity.description || 'See the source listing for the role description.'}</p>
           </div>
 
           {/* Eligibility Criteria */}
           <div>
             <h4 className="font-semibold text-slate-900 mb-2">Eligibility Criteria</h4>
+            {opportunity.eligibilityCriteria.length === 0 && <p>{opportunity.eligibilitySummary}</p>}
             <ul className="space-y-2">
               {opportunity.eligibilityCriteria.map((criterion, idx) => (
                 <li key={idx} className="flex items-start gap-2 text-xs leading-relaxed text-slate-600">
@@ -137,8 +126,15 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
             </ul>
           </div>
 
-          {/* Skills Required */}
-          <div>
+          {opportunity.skillMatch && <section className="rounded-xl bg-indigo-50 p-4 text-sm space-y-2">
+            <h4 className="font-semibold">Profile skill coverage</h4>
+            <p>{opportunity.skillMatch.score === undefined ? 'Requirements unavailable: no explicit skill list was found.' : `${opportunity.skillMatch.score}% · ${opportunity.skillMatch.matched.length} of ${opportunity.skillMatch.requirements.length} listed skills recorded`}</p>
+            {opportunity.skillMatch.evidence.map(item => <p key={item.skill}><strong>{item.skill}</strong> · {item.sources.join(' · ')}</p>)}
+            {opportunity.skillMatch.missing.length > 0 && <p>Not recorded: {opportunity.skillMatch.missing.join(', ')}</p>}
+            <p className="text-xs text-slate-600">Based on your profile skills and project technologies. This does not assess proficiency or eligibility. Check the source’s education, dates and other requirements.</p>
+          </section>}
+
+          {opportunity.requiredSkills.length > 0 && <div>
             <h4 className="font-semibold text-slate-900 mb-2">Required Skills & Technologies</h4>
             <div className="flex flex-wrap gap-1.5">
               {opportunity.requiredSkills.map((skill) => (
@@ -150,11 +146,11 @@ export const OpportunityDetailModal: React.FC<OpportunityDetailModalProps> = ({
                 </span>
               ))}
             </div>
-          </div>
+          </div>}
 
           {/* Source Provenance */}
           <div className="pt-3 border-t border-slate-100 text-xs text-slate-500">
-            <span className="font-medium text-slate-600">Simulated Source:</span> {opportunity.sourceName} &bull;{' '}
+            <span className="font-medium text-slate-600">Source:</span> {opportunity.sourceName} &bull;{' '}
             <a
               href={opportunity.sourceUrl}
               target="_blank"

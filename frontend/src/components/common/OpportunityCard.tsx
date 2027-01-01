@@ -1,6 +1,7 @@
 import React from 'react';
 import { Bookmark, BookmarkCheck, Calendar, MapPin, Building, Briefcase, ExternalLink, ShieldAlert, Sparkles } from 'lucide-react';
 import type { Opportunity } from '../../types';
+import { feeLabels } from '../../utils/catalogFilters';
 import { evaluateDeadline } from '../../utils/date';
 
 interface OpportunityCardProps {
@@ -39,16 +40,15 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
           <div className="flex flex-wrap items-center gap-1.5">
             <span
               className="inline-flex items-center gap-1 text-[11px] font-medium tracking-wide uppercase px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200"
-              title="This opportunity listing is seeded demonstration data for evaluation"
             >
               <ShieldAlert className="w-3 h-3 text-amber-600" />
-              Demo data — not verified
+              {opportunity.verificationBadge}
             </span>
             <span className="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
               {opportunity.opportunityType}
             </span>
             <span className="text-xs font-medium px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100">
-              {opportunity.domain}
+              {opportunity.domain ?? opportunity.sourceName}
             </span>
           </div>
 
@@ -73,7 +73,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
         <div className="flex flex-wrap items-center gap-y-1 gap-x-3 text-xs text-slate-500 mb-3">
           <span className="flex items-center gap-1 font-medium text-slate-700">
             <Building className="w-3.5 h-3.5 text-slate-400" />
-            {opportunity.organization}
+            {opportunity.organization}{opportunity.hostCategory && ` · ${opportunity.hostCategory}`}
           </span>
           <span className="flex items-center gap-1">
             <MapPin className="w-3.5 h-3.5 text-slate-400" />
@@ -84,6 +84,10 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
             {opportunity.stipendOrSalary}
           </span>
         </div>
+
+        {opportunity.opportunityType === 'Internship' && (
+          <p className="mb-3 text-xs text-slate-600">Applicant fees · {feeLabels[opportunity.applicantFeeStatus ?? 'unknown']}</p>
+        )}
 
         {/* Eligibility Snippet */}
         <div className="bg-slate-50 rounded-lg p-2.5 border border-slate-100 text-xs text-slate-600 mb-3">
@@ -120,14 +124,13 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
             </span>
           </div>
 
-          {/* Illustrative Match indicator */}
-          <div
+          {opportunity.matchScore !== undefined && <div
             className="flex items-center gap-1 text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100"
-            title="Illustrative heuristic match score against current profile"
+            title="Percentage of listed skills recorded in your profile and project technologies; eligibility is not assessed"
           >
             <Sparkles className="w-3 h-3 text-indigo-600" />
-            {opportunity.matchScore}% Match
-          </div>
+            {opportunity.matchScore}% skill coverage
+          </div>}
         </div>
 
         <div className="flex items-center gap-2">
@@ -143,7 +146,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 border border-slate-200 transition-colors"
-            title="Open simulated external opportunity source"
+            aria-label={`Open application for ${opportunity.title}`}
           >
             <ExternalLink className="w-4 h-4" />
           </a>

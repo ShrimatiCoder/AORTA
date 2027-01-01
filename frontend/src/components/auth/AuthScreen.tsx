@@ -15,12 +15,18 @@ import {
 } from 'lucide-react';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 
+const opportunitiesRedirect = () => new URL('/opportunities/', window.location.origin).href;
+
 interface AuthScreenProps {
   onBypassDemo?: () => void;
+  passwordReset?: boolean;
+  recoverySession?: boolean;
 }
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
-  const [isSignUp, setIsSignUp] = useState(false);
+export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo, passwordReset, recoverySession }) => {
+  const [mode, setMode] = useState<'password' | 'signup' | 'forgot'>('password');
+  const isSignUp = mode === 'signup';
+  const emailOnly = mode === 'forgot';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -28,7 +34,34 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null);
   const [showConfigHelp, setShowConfigHelp] = useState(false);
+
+  function showEmailConfirmation() {
+    setConfirmationEmail(email.trim());
+    setPassword('');
+    setShowPassword(false);
+  }
+
+  async function resendConfirmation() {
+    if (!supabase || !confirmationEmail || loading) return;
+    setLoading(true);
+    setErrorMessage(null);
+    setSuccessNotice(null);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: confirmationEmail,
+        options: { emailRedirectTo: opportunitiesRedirect() },
+      });
+      if (error) throw error;
+      setSuccessNotice('Check your inbox or spam folder for the latest confirmation email.');
+    } catch {
+      setErrorMessage('We couldn’t resend the confirmation email. Wait a minute and try again.');
+    } finally {
+      setLoading(false);
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,12 +75,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
       return;
     }
 
-    if (!email || !password) {
-      setErrorMessage('Please fill in both email and password.');
+    if ((!passwordReset && !email.trim()) || (!emailOnly && !password)) {
+      setErrorMessage(emailOnly ? 'Enter your email address.' : 'Enter your email and password.');
       return;
     }
 
-    if (password.length < 6) {
+    if (!emailOnly && password.length < 6) {
       setErrorMessage('Password must be at least 6 characters long.');
       return;
     }
@@ -55,11 +88,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
     setLoading(true);
 
     try {
-      if (isSignUp) {
+      if (passwordReset) {
+        if (!recoverySession) return;
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        await supabase.auth.signOut({ scope: 'local' });
+        window.location.replace(opportunitiesRedirect());
+      } else if (emailOnly) {
+        const redirectTo = new URL(opportunitiesRedirect());
+        redirectTo.searchParams.set('reset-password', '1');
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirectTo.href });
+        if (error) throw error;
+        setSuccessNotice('If the address is registered, check your inbox for a password reset link.');
+      } else if (isSignUp) {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
+            emailRedirectTo: opportunitiesRedirect(),
             data: {
               full_name: fullName.trim() || 'New Scholar',
             },
@@ -68,10 +114,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
 
         if (error) {
           setErrorMessage(error.message);
-        } else if (data?.user && !data.session) {
-          setSuccessNotice(
-            'Account created! If email confirmation is enabled on your Supabase project, check your inbox.'
-          );
+        } else if (!data.session) {
+          showEmailConfirmation();
         } else {
           setSuccessNotice('Account created successfully! Signing in...');
         }
@@ -81,7 +125,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
           password,
         });
 
-        if (error) {
+        if (error?.code === 'email_not_confirmed') {
+          showEmailConfirmation();
+        } else if (error) {
           setErrorMessage(
             error.message === 'Invalid login credentials'
               ? 'Invalid email or password. Please verify your credentials or create a new account.'
@@ -173,11 +219,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
         )}
 
         {/* Tab Toggle: Sign In vs Sign Up */}
-        <div className="flex rounded-xl bg-slate-900/60 p-1 mb-6 border border-slate-700/60 text-xs font-medium">
+        {!confirmationEmail && !passwordReset && <div className="flex rounded-xl bg-slate-900/60 p-1 mb-6 border border-slate-700/60 text-xs font-medium">
           <button
             type="button"
+            disabled={loading}
             onClick={() => {
-              setIsSignUp(false);
+              setMode('password');
               setErrorMessage(null);
               setSuccessNotice(null);
             }}
@@ -189,8 +236,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
           </button>
           <button
             type="button"
+            disabled={loading}
             onClick={() => {
-              setIsSignUp(true);
+              setMode('signup');
               setErrorMessage(null);
               setSuccessNotice(null);
             }}
@@ -200,25 +248,55 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
           >
             Create Account
           </button>
-        </div>
+        </div>}
 
         {/* Feedback Notifications */}
         {errorMessage && (
           <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2">
             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-            <span>{errorMessage}</span>
+            <span role="alert">{errorMessage}</span>
           </div>
         )}
 
         {successNotice && (
           <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span>{successNotice}</span>
+            <span role="status">{successNotice}</span>
           </div>
         )}
 
+        {confirmationEmail ? (
+          <section className="space-y-4" aria-labelledby="confirm-email-title">
+            <h2 id="confirm-email-title" className="text-base font-semibold">Check your email</h2>
+            <p role="status" className="break-words text-sm text-slate-200">
+              Open the AORTA confirmation link sent to <strong>{confirmationEmail}</strong> to verify your email and open Opportunities.
+              If it hasn’t arrived, check your spam folder or request a new link.
+            </p>
+            <div className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
+              <button type="button" disabled={loading} onClick={resendConfirmation} className="text-indigo-300 hover:underline">
+                {loading ? 'Sending…' : 'Resend confirmation email'}
+              </button>
+              <button type="button" disabled={loading} onClick={() => {
+                setConfirmationEmail(null);
+                setMode('password');
+                setErrorMessage(null);
+                setSuccessNotice(null);
+              }} className="text-slate-300 hover:underline">
+                Back to sign in
+              </button>
+            </div>
+          </section>
+        ) : passwordReset && !recoverySession ? (
+          <section className="space-y-4 text-sm">
+            <h2 className="font-semibold">Request a new password reset link</h2>
+            <p>This link is invalid or has expired. Open Sign In to request another link.</p>
+            <a href="/opportunities/" className="text-indigo-300 hover:underline">Back to sign in</a>
+          </section>
+        ) : <>
         {/* Auth Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
+          {passwordReset && <h2 className="font-semibold">Set a new password</h2>}
+          {emailOnly && <h2 className="font-semibold">Reset your password</h2>}
           {/* Full Name (Sign Up only) */}
           {isSignUp && (
             <div>
@@ -238,11 +316,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
           )}
 
           {/* Email */}
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">Email Address</label>
+          {!passwordReset && <div>
+            <label htmlFor="auth-email" className="block text-xs font-medium text-slate-300 mb-1">Email Address</label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                id="auth-email"
+                autoComplete="email"
                 type="email"
                 required
                 value={email}
@@ -251,14 +331,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
                 className="w-full text-xs pl-9 pr-3 py-2.5 rounded-xl bg-slate-900/60 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
               />
             </div>
-          </div>
+          </div>}
 
           {/* Password */}
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1">Password</label>
+          {!emailOnly && <div>
+            <label htmlFor="auth-password" className="block text-xs font-medium text-slate-300 mb-1">{passwordReset ? 'New password' : 'Password'}</label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                id="auth-password"
+                autoComplete={isSignUp || passwordReset ? 'new-password' : 'current-password'}
                 type={showPassword ? 'text' : 'password'}
                 required
                 value={password}
@@ -275,7 +357,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
               </button>
             </div>
             <p className="text-[10px] text-slate-500 mt-1">Minimum 6 characters</p>
-          </div>
+          </div>}
 
           {/* Submit Button */}
           <button
@@ -288,15 +370,24 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onBypassDemo }) => {
             ) : (
               <ArrowRight className="w-4 h-4" />
             )}
-            {loading
-              ? isSignUp
-                ? 'Creating Account...'
-                : 'Signing In...'
-              : isSignUp
-              ? 'Complete Registration'
-              : 'Sign In to Workspace'}
+            {loading ? 'Please wait…' : passwordReset ? 'Save password' : emailOnly ? 'Send password reset link' : isSignUp ? 'Complete Registration' : 'Sign In to Workspace'}
           </button>
         </form>
+        {!isSignUp && !passwordReset && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => {
+              setMode(emailOnly ? 'password' : 'forgot');
+              setErrorMessage(null);
+              setSuccessNotice(null);
+            }}
+            className="mt-4 text-xs text-indigo-300 hover:underline"
+          >
+            {emailOnly ? 'Back to sign in' : 'Forgot or need to set a password?'}
+          </button>
+        )}
+        </>}
       </div>
 
       {/* Security Footer Notice */}

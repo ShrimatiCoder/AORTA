@@ -1,80 +1,14 @@
-// Resume Service for interacting with the FastAPI backend
-// Uses Supabase auth token for Authorization header
-// Environment variable VITE_API_BASE_URL must be set to the backend base URL
+// Resume service: talks to Supabase directly (Storage + `resumes` table, protected by RLS)
+// and to the `extract-resume` Edge Function. FastAPI is not used by this client.
 
+import { deleteStoredResume, extractStoredResume } from './resumeOperations';
 import { supabase } from '../lib/supabase';
+import { RESUME_MIME, validateResumeFile } from '../utils/resumeValidation';
 import type {
   ResumeEntry,
   BackendResume,
-  BackendResumeListResponse,
   ResumeOperationResult,
 } from '../types';
-
-/** Get the base URL for the backend API. Throws if not configured. */
-const getBaseUrl = (): string => {
-  const base = import.meta.env.VITE_API_BASE_URL?.trim();
-  if (!base) {
-    throw new Error('VITE_API_BASE_URL is not configured');
-  }
-  // Remove any trailing slashes to avoid double slash in URLs
-  return base.replace(/\/+$/, '');
-};
-
-/** Retrieve the current Supabase session access token. */
-const getAccessToken = async (): Promise<string> => {
-  if (!supabase) {
-    throw new Error('Supabase client not configured');
-  }
-  const { data, error } = await supabase.auth.getSession();
-  if (error || !data?.session) {
-    throw new Error('Unable to retrieve Supabase session');
-  }
-  const token = data.session.access_token;
-  if (!token) {
-    throw new Error('Supabase session missing access token');
-  }
-  return token;
-};
-
-/**
- * Safely parse error details from a failed Response without consuming the body stream twice.
- */
-const parseErrorResponse = async (response: Response, defaultAction: string): Promise<string> => {
-  let rawText = '';
-  try {
-    rawText = await response.text();
-  } catch {
-    return `${defaultAction} failed (${response.status})`;
-  }
-
-  if (rawText.trim()) {
-    try {
-      const parsed = JSON.parse(rawText);
-      if (parsed && typeof parsed === 'object') {
-        if (typeof parsed.detail === 'string') {
-          return parsed.detail;
-        }
-        if (Array.isArray(parsed.detail)) {
-          // FastAPI returns [{loc, msg, type}, ...] for validation errors
-          const messages = parsed.detail
-            .map((item: any) => (item && typeof item === 'object' && item.msg ? String(item.msg) : JSON.stringify(item)))
-            .filter(Boolean);
-          if (messages.length > 0) {
-            return messages.join('; ');
-          }
-        }
-        if (typeof parsed.message === 'string') {
-          return parsed.message;
-        }
-      }
-    } catch {
-      // Non-JSON response, return raw text snippet
-    }
-    return rawText.length > 300 ? `${rawText.slice(0, 300)}...` : rawText;
-  }
-
-  return `${defaultAction} failed (${response.status})`;
-};
 
 /**
  * Map backend database record to frontend ResumeEntry model.
@@ -119,88 +53,96 @@ export const mapBackendResumeToEntry = (raw: BackendResume): ResumeEntry => {
     processingStatus: raw.processing_status || undefined,
     extractionStatus: raw.extraction_status || undefined,
     wordCount: raw.word_count ?? undefined,
+    errorMessage: raw.error_message ?? undefined,
     createdAt: raw.created_at || undefined,
     updatedAt: raw.updated_at || undefined,
   };
 };
 
-/** List all resumes for the authenticated user. */
+/** Columns needed by the UI; deliberately excludes the large `extracted_text`. */
+const RESUME_LIST_COLUMNS =
+  'id, user_id, title, file_name, file_size, file_type, storage_path, processing_status, extraction_status, error_message, word_count, is_primary, created_at, updated_at';
+
+/** List all resumes for the authenticated user (RLS limits rows to the owner). */
 export const listResumes = async (): Promise<{ data?: ResumeEntry[]; error?: string }> => {
   try {
-    const token = await getAccessToken();
-    const response = await fetch(`${getBaseUrl()}/api/resumes/`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      const errorMsg = await parseErrorResponse(response, 'Failed to fetch resumes');
-      return { error: errorMsg };
-    }
-
-    const json: BackendResumeListResponse | BackendResume[] = await response.json();
-    const rawList: BackendResume[] = Array.isArray(json)
-      ? json
-      : (json.resumes || []);
-    const data = rawList.map(mapBackendResumeToEntry);
-    return { data };
+    if (!supabase) throw new Error('Supabase client not configured');
+    const { data, error } = await supabase
+      .from('resumes')
+      .select(RESUME_LIST_COLUMNS)
+      .eq('is_demo_data', false)
+      .order('created_at', { ascending: false });
+    if (error) return { error: error.message };
+    return { data: ((data ?? []) as BackendResume[]).map(mapBackendResumeToEntry) };
   } catch (err: any) {
     return { error: err?.message ?? 'Unexpected error while listing resumes' };
   }
 };
 
-/** Upload a new resume file. */
+/**
+ * Upload a new resume directly to Supabase Storage, then record its metadata row.
+ * Access is enforced by RLS (bucket policies on `<uid>/…` paths and the `resumes` table).
+ * Text extraction is filled in afterwards by the `extract-resume` Edge Function, so the
+ * row starts as `pending` with no extracted text.
+ */
 export const uploadResume = async (
   file: File
 ): Promise<ResumeOperationResult> => {
   try {
-    const token = await getAccessToken();
-    const form = new FormData();
-    form.append('file', file);
-    const response = await fetch(`${getBaseUrl()}/api/resumes/`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-      body: form,
-    });
+    if (!supabase) throw new Error('Supabase client not configured');
 
-    if (!response.ok) {
-      const errorMsg = await parseErrorResponse(response, 'Upload');
-      return { success: false, error: errorMsg };
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const userId = sessionData?.session?.user?.id;
+    if (sessionError || !userId) throw new Error('Unable to retrieve Supabase session');
+
+    const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    const ext = validateResumeFile(file.name, file.size, head);
+
+    const resumeId = crypto.randomUUID();
+    const storagePath = `${userId}/${resumeId}.${ext}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('resumes')
+      .upload(storagePath, file, { contentType: RESUME_MIME[ext], upsert: false });
+    if (uploadError) {
+      return { success: false, error: `Failed to upload file: ${uploadError.message}` };
     }
 
-    const resJson = await response.json();
-    return { success: true, resumeId: resJson.resume_id };
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'resume';
+    const { error: insertError } = await supabase.from('resumes').insert({
+      id: resumeId,
+      user_id: userId,
+      title: baseName,
+      file_name: file.name,
+      file_size: file.size,
+      file_type: ext,
+      storage_path: storagePath,
+      processing_status: 'pending',
+      extraction_status: 'pending',
+      is_primary: false,
+      is_demo_data: false,
+    });
+
+    if (insertError) {
+      // Roll back the stored object so no orphan file is left behind.
+      await supabase.storage.from('resumes').remove([storagePath]);
+      return { success: false, error: `Failed to save resume: ${insertError.message}` };
+    }
+
+    const extraction = await extractStoredResume(supabase, resumeId);
+    return {
+      success: true,
+      resumeId,
+      warning: extraction.success ? undefined : `File saved. ${extraction.error}`,
+    };
   } catch (err: any) {
     return { success: false, error: err?.message ?? 'Unexpected error during upload' };
   }
 };
 
-/** Delete an existing resume by its ID. */
-export const deleteResume = async (
-  id: string
-): Promise<ResumeOperationResult> => {
-  try {
-    const token = await getAccessToken();
-    const response = await fetch(`${getBaseUrl()}/api/resumes/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-    });
+/** Keep metadata available for retries until the private file has been removed. */
+export const deleteResume = (id: string): Promise<ResumeOperationResult> =>
+  deleteStoredResume(supabase, id);
 
-    if (!response.ok) {
-      const errorMsg = await parseErrorResponse(response, 'Delete');
-      return { success: false, error: errorMsg };
-    }
-
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message ?? 'Unexpected error during delete' };
-  }
-};
+export const retryResumeExtraction = (id: string): Promise<ResumeOperationResult> =>
+  extractStoredResume(supabase, id);
